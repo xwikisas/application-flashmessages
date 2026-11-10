@@ -36,46 +36,7 @@
   <minorEdit>false</minorEdit>
   <syntaxId>xwiki/2.1</syntaxId>
   <hidden>true</hidden>
-  <content>{{velocity}}
-## Mark the message as seen by the current user
-#if("$!request.ajax" == '1' &amp;&amp; $xcontext.action == 'get')
-  #set($dateNow = $datetool.date)
-  #set($msgdoc = $xwiki.getDocument($request.flash))
-  #set($userdoc = $xwiki.getDocument($xcontext.user))
-  #if($userdoc &amp;&amp; !$userdoc.isNew() &amp;&amp; $xwiki.exists($msgdoc))
-    ## Start by looking in the user document in order to ensure backwards compatibility
-    #set($obj = $userdoc.getObject('Flash.FlashValidationClass'))
-    #set($list = $obj.getProperty('flash').getValue())
-    #set($seen = false)
-    #if($list != $util.getNull() &amp;&amp; $list.contains("$msgdoc"))
-      #set($seen = true)
-    #end
-    ## If the user does not have the message marked as seen in his profile add him to the message document. 
-    ## Doing so we ensure that this feature works with global users.
-    #if(!$seen)
-      #set($obj = $msgdoc.getObject('Flash.FlashValidationClass', true))
-      #set($list = $obj.getProperty('flash').getValue())
-      #if($list == $util.getNull())
-        #set($discard = $obj.set('flash', [$xcontext.user]))
-      #elseif($list.class.name == 'com.xpn.xwiki.objects.ListProperty$NotifyList' &amp;&amp; !$list.contains($xcontext.user))
-        #set($discard = $list.add($xcontext.user))
-        #set($discard = $obj.set('flash', $list))
-      #end
-    #end
-    ## Check if the message should be marked as seen today.
-    #set($dateFormat = 'dd/MM/yyyy')
-    #set ($msgObj = $msgdoc.getObject('Flash.FlashValidationClass'))
-    #set ($seenDate = $msgObj.getValue('seenDate'))
-    #set ($wasSeenToday = $datetool.format($dateFormat, $dateNow) == $datetool.format($dateFormat, $seenDate))
-    #if (!$seen || !$wasSeenToday)
-      #set ($discard = $msgObj.set('seenDate', $dateNow))
-      #set ($discard = $msgdoc.saveAsAuthor("$xcontext.user has seen the message"))
-    #end
-  #end
-#end
-{{/velocity}}
-
-</content>
+  <content/>
   <object>
     <name>Flash.FlashNotifier</name>
     <number>0</number>
@@ -198,23 +159,15 @@
    */
   window.flashNotifierConfirm = function() {
     let params = window.flashNotifierParams[window.flashNotifierIndex];
-    // Workaround for XWIKI-20623 : JS function XWiki.Document#getURL does not take into account the wiki name.
-    return fetch('/xwiki/rest/wikis').then(res =&gt; res.text())
-    .then(data =&gt; {
-      data = (new DOMParser()).parseFromString(data, "text/xml");
-      let wikis = Array.from(data.activeElement.getElementsByTagName('id')).map(a =&gt; a.innerHTML);
-      let flashNotifierUrl = '/xwiki/__subwiki__/get/Flash/FlashNotifier';
-      flashNotifierUrl = flashNotifierUrl.replace('__subwiki__', wikis.length &gt; 1 ? 'wiki/$doc.getWiki()' : 'bin');
-      // End workaround.
-      return $.ajax({
-        url : flashNotifierUrl,
-        data : {'ajax' : '1', 'flash' : params['document']}
-      }).done(function() {
-        // Show the next popup when the current one is closed.
-        $(document).one('hidden.bs.modal', '#flashPopup', function(event) {
-          window.flashNotifierIndex++;
-          window.flashNotifierNext();
-        });
+    let messageReference = XWiki.Model.resolve(params['document'], XWiki.EntityType.DOCUMENT);
+    return $.ajax({
+      type: 'PUT',
+      url : new XWiki.Document(messageReference).getRestURL('flash/seen')
+    }).done(function() {
+      // Show the next popup when the current one is closed.
+      $(document).one('hidden.bs.modal', '#flashPopup', function(event) {
+        window.flashNotifierIndex++;
+        window.flashNotifierNext();
       });
     });
   };
